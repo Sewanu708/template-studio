@@ -7,15 +7,19 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "test": "node --test tests/flow-validation.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {
     "@grapesjs/react": "2.0.0",
+    "@xyflow/react": "^13.0.0",
     "grapesjs": "0.23.8",
     "grapesjs-mjml": "1.0.8",
+    "iconsax-react": "^0.0.8",
     "mjml-browser": "5.4.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.5"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

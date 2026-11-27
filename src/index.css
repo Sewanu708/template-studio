@@ -10,6 +10,30 @@ body {
   color: #111827;
 }
 
+.sequence-node-drag-handle {
+  cursor: grab;
+}
+
+.react-flow__node.dragging .sequence-node-drag-handle {
+  cursor: grabbing;
+}
+
+.sequence-flow-edge--animated {
+  animation: sequence-flow-dash 1.6s linear infinite;
+}
+
+@keyframes sequence-flow-dash {
+  to {
+    stroke-dashoffset: -18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sequence-flow-edge--animated {
+    animation: none;
+  }
+}
+
 /* Prevent GrapesJS canvas from leaking its own scrollbars */
 .gjs-editor {
   height: 100% !important;

@@ -7,6 +7,13 @@ import { RadiusField } from '../controls/radius-field';
 import { SegmentedField } from '../controls/segmented-field';
 import { TextField } from '../controls/text-field';
 import { uploadImageAsset, ACCEPTED_IMAGE_TYPES } from '../../../services/assets/upload';
+import {
+  compositePlayButton,
+  extractYouTubeId,
+  getYouTubeThumbnailUrl,
+  isVideoThumbnailAttrs,
+  type PlayButtonStyle,
+} from '../../../services/assets/video-thumbnail';
 
 interface ImageSettingsPanelProps {
   component: Component;
@@ -39,8 +46,12 @@ export function ImageSettingsPanel({
   const [naturalSize, setNaturalSize] = useState<NaturalSize | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [compositing, setCompositing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const parsedWidth = parsePixelWidth(widthAttr);
+  const isVideo = isVideoThumbnailAttrs(attrs);
+  const youtubeId = isVideo ? extractYouTubeId(attrs.href ?? '') : null;
+  const playStyle = (component.get('builderVideoPlayStyle') as PlayButtonStyle | undefined) ?? 'none';
 
   useEffect(() => {
     if (!src) {
@@ -99,6 +110,10 @@ export function ImageSettingsPanel({
       const { url, mimeType } = await uploadImageAsset(file);
       // Add to asset manager so it shows up in the picker too.
       editor.AssetManager.add([{ src: url, name: file.name, type: 'image', mimeType }]);
+      if (isVideo) {
+        component.set('builderVideoBaseSrc', url);
+        component.set('builderVideoPlayStyle', 'none');
+      }
       onChange('src', url);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Upload failed. Check your connection and try again.');
@@ -110,10 +125,70 @@ export function ImageSettingsPanel({
     }
   };
 
+  const getBaseThumbnailSrc = (): string => {
+    const stored = String(component.get('builderVideoBaseSrc') ?? '').trim();
+    if (stored) return stored;
+    if (src && src !== '/video-placeholder.svg') {
+      component.set('builderVideoBaseSrc', src);
+      return src;
+    }
+    return '';
+  };
+
+  const handleFetchYouTubeThumbnail = () => {
+    if (!youtubeId) return;
+    const thumbUrl = getYouTubeThumbnailUrl(youtubeId);
+    setUploadError(null);
+    component.set('builderVideoBaseSrc', thumbUrl);
+    component.set('builderVideoPlayStyle', 'none');
+    onChange('src', thumbUrl);
+  };
+
+  const handlePlayStyleChange = async (nextStyle: PlayButtonStyle) => {
+    setUploadError(null);
+    component.set('builderVideoPlayStyle', nextStyle);
+
+    const baseSrc = getBaseThumbnailSrc();
+    if (!baseSrc) {
+      onRefresh();
+      return;
+    }
+
+    if (nextStyle === 'none') {
+      onChange('src', baseSrc);
+      return;
+    }
+
+    setCompositing(true);
+    try {
+      const file = await compositePlayButton(baseSrc, nextStyle);
+      const { url, mimeType } = await uploadImageAsset(file);
+      editor.AssetManager.add([{ src: url, name: file.name, type: 'image', mimeType }]);
+      onChange('src', url);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Failed to apply play button overlay.');
+    } finally {
+      setCompositing(false);
+    }
+  };
+
   return (
     <div style={styles.panel}>
-      <div style={styles.panelTitle}>Image Settings</div>
+      <div style={styles.panelTitle}>{isVideo ? 'Video Thumbnail' : 'Image Settings'}</div>
       <div style={styles.fields}>
+        {isVideo && (
+          <button
+            type="button"
+            style={styles.secondaryButton}
+            onClick={() => {
+              window.dispatchEvent(new CustomEvent('builder:video:placement-resolved', {
+                detail: { componentId: component.getId() },
+              }));
+            }}
+          >
+            Open Video Modal
+          </button>
+        )}
         <div style={styles.previewCard}>
           {src ? (
             <img src={src} alt={attrs.alt ?? ''} style={styles.previewImage} />
@@ -157,27 +232,86 @@ export function ImageSettingsPanel({
 
         <AssetUrlField
           editor={editor}
-          label="Image URL"
+          label={isVideo ? 'Thumbnail URL' : 'Image URL'}
           value={src}
-          onChange={(value) => onChange('src', value)}
+          onChange={(value) => {
+            if (isVideo) {
+              component.set('builderVideoBaseSrc', value);
+              component.set('builderVideoPlayStyle', 'none');
+            }
+            onChange('src', value);
+          }}
           placeholder="https://cdn.yourbrand.com/image.png"
         />
+
+        {isVideo && (
+          <>
+            <TextField
+              label="Video URL"
+              value={attrs.href ?? ''}
+              onChange={(value) => onChange('href', value)}
+              isUrl
+              placeholder="https://youtube.com/watch?v=..."
+              helpText="Recipients open this link when clicking the thumbnail."
+            />
+
+            {youtubeId && (
+              <button
+                type="button"
+                style={styles.secondaryButton}
+                onClick={handleFetchYouTubeThumbnail}
+              >
+                Use YouTube Thumbnail
+              </button>
+            )}
+
+            <ControlRow
+              label="Play Button"
+              helpText="Bakes a play button onto the thumbnail image for email clients."
+            >
+              <div style={styles.playStyleGrid}>
+                {([
+                  { label: 'None', value: 'none' },
+                  { label: 'Brand', value: 'brand' },
+                  { label: 'Dark', value: 'dark' },
+                  { label: 'Light', value: 'light' },
+                ] as const).map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    disabled={compositing}
+                    style={{
+                      ...styles.playStyleButton,
+                      ...(playStyle === option.value ? styles.playStyleButtonActive : {}),
+                      opacity: compositing ? 0.6 : 1,
+                    }}
+                    onClick={() => handlePlayStyleChange(option.value)}
+                  >
+                    {compositing && playStyle === option.value ? '…' : option.label}
+                  </button>
+                ))}
+              </div>
+            </ControlRow>
+          </>
+        )}
 
         <TextField
           label="Alt Text"
           value={attrs.alt ?? ''}
           onChange={(value) => onChange('alt', value)}
-          placeholder="Describe this image"
+          placeholder={isVideo ? 'Describe this video' : 'Describe this image'}
           helpText="Shown by screen readers and when images are disabled."
         />
 
-        <TextField
-          label="Link URL"
-          value={attrs.href ?? ''}
-          onChange={(value) => onChange('href', value)}
-          isUrl
-          placeholder="https://example.com"
-        />
+        {!isVideo && (
+          <TextField
+            label="Link URL"
+            value={attrs.href ?? ''}
+            onChange={(value) => onChange('href', value)}
+            isUrl
+            placeholder="https://example.com"
+          />
+        )}
 
         <SegmentedField
           label="Open Link"
@@ -676,6 +810,28 @@ const styles: Record<string, React.CSSProperties> = {
     background: '#ffffff',
     color: '#4b5563',
     fontSize: 11,
+    fontWeight: 600,
+    cursor: 'pointer',
+  },
+  playStyleGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+    gap: 6,
+  },
+  playStyleButton: {
+    height: 28,
+    border: '1px solid #d1d5db',
+    borderRadius: 5,
+    background: '#ffffff',
+    color: '#374151',
+    fontSize: 11,
+    fontWeight: 500,
+    cursor: 'pointer',
+  },
+  playStyleButtonActive: {
+    borderColor: '#00403D',
+    background: '#EAF3F2',
+    color: '#00403D',
     fontWeight: 600,
   },
   actions: {

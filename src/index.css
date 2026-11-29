@@ -5,9 +5,35 @@
 }
 
 body {
-  font-family: Inter, system-ui, -apple-system, sans-serif;
-  background: #f3f4f6;
-  color: #111827;
+  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: #f3f5f6;
+  color: #121416;
+}
+
+/* Custom Scrollbar styled for Harp Engage Theme */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #CED4DA;
+  border-radius: 999px;
+  transition: background 0.15s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #007D71;
+}
+
+/* Firefox scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #CED4DA transparent;
 }
 
 .sequence-node-drag-handle {
@@ -43,10 +69,14 @@ body {
   top: 0 !important;
   width: 100% !important;
   height: 100% !important;
-  background: #eef1f5 !important;
+  background: transparent !important;
 }
 
 .gjs-cv-canvas-bg,
 .gjs-cv-canvas__frames {
-  background: #eef1f5;
+  background: transparent;
+}
+
+.builder-edge-placement {
+  visibility: hidden;
 }

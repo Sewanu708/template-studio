@@ -37,7 +37,7 @@ const DEFAULTS: Record<string, Record<string, string>> = {
     'padding-top': '10px',
     'padding-right': '0px',
     'padding-bottom': '10px',
-    'padding-left': '0px',
+    'padding-left': '20px',
   },
 };
 

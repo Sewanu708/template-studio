@@ -1,0 +1,1 @@
+export { layoutBehaviorPlugin } from './behavior';

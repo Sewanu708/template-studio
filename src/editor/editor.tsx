@@ -5,9 +5,10 @@ import gjsMjmlModule from 'grapesjs-mjml';
 import { editorConfig } from './config/editor-config';
 import { canvasCommunicationPlugin } from './canvas/communication';
 import { sectionControlsPlugin } from './canvas/section-controls';
+import { columnResizePlugin } from './canvas/column-resize';
 import { emailBuilderPlugin } from './plugins/builder';
 import { imageBehaviorPlugin } from './plugins/image-behavior';
-import { layoutBehaviorPlugin } from './plugins/layout-behavior';
+import { layoutBehaviorPlugin } from './plugins/layout';
 import { mjmlRenderRefreshPlugin } from './plugins/mjml-render-refresh';
 import { mjmlVisualDefaultsPlugin } from './plugins/mjml-visual-defaults';
 import { assetUploadPlugin } from './plugins/asset-upload';
@@ -18,10 +19,12 @@ import type { AgentScope } from './ai/agent-types';
 import type { CapturedTextSelection } from './ai/text-selection-context';
 import { getCompiledHtml, getMjml } from './lib/serializer';
 import { TopToolbar } from '../ui/toolbar/top-toolbar';
+import { CanvasControlsBar } from '../ui/toolbar/canvas-controls-bar';
 import { LeftSidebar } from '../ui/sidebar/left-sidebar';
 import { RightInspector } from '../ui/inspector/right-inspector';
 import { FloatingAiChat } from '../ui/ai/floating-ai-chat';
 import { UndoToast } from '../ui/ai/undo-toast';
+import { harpColors, harpTypography } from '../ui/theme';
 
 import 'grapesjs/dist/css/grapes.min.css';
 
@@ -60,7 +63,7 @@ const configuredMjmlPlugin: Plugin = (editor) => {
 
 export function EmailEditor() {
   const [editor, setEditor] = useState<Editor | null>(null);
-  const [templateName, setTemplateName] = useState('Untitled email');
+  const [templateName, setTemplateName] = useState('Welcome series · Email 01');
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'error' | 'unsaved'>('saved');
   const [aiChatState, setAiChatState] = useState<{
     open: boolean;
@@ -74,6 +77,10 @@ export function EmailEditor() {
   } | null>(null);
 
   const handleEditor = (editorInstance: Editor) => {
+    // The empty studio opens with no component selected. GrapesJS can
+    // otherwise select the first rendered image while the MJML canvas loads.
+    editorInstance.select();
+    editorInstance.on('load', () => editorInstance.select());
     editorInstance.on('change:changesCount', () => setSaveStatus('unsaved'));
     editorInstance.on(
       'builder:ai:open',
@@ -144,6 +151,7 @@ export function EmailEditor() {
           layoutBehaviorPlugin,
           canvasCommunicationPlugin,
           sectionControlsPlugin,
+          columnResizePlugin,
           mjTextInlineEditingPlugin,
           aiInlineTriggerPlugin,
           aiLockingPlugin,
@@ -155,7 +163,6 @@ export function EmailEditor() {
       {/* Our shell lives inside GjsEditor so it shares the editor context */}
       <div style={styles.shell}>
         <TopToolbar
-          editor={editor}
           templateName={templateName}
           onTemplateNameChange={setTemplateName}
           saveStatus={saveStatus}
@@ -171,6 +178,9 @@ export function EmailEditor() {
           <LeftSidebar editor={editor} />
 
           <main style={styles.canvasArea}>
+            {/* FigCraft Canvas Floating Controls Bar */}
+            <CanvasControlsBar editor={editor} />
+
             {/* @grapesjs/react Canvas — renders the GrapesJS iframe */}
             <Canvas style={styles.canvas} />
 
@@ -233,7 +243,7 @@ const styles: Record<string, React.CSSProperties> = {
     flexDirection: 'column',
     height: '100vh',
     overflow: 'hidden',
-    fontFamily: 'Inter, system-ui, sans-serif',
+    fontFamily: harpTypography.fontFamily,
   },
   workspace: {
     flex: 1,
@@ -242,19 +252,23 @@ const styles: Record<string, React.CSSProperties> = {
   },
   canvasArea: {
     flex: 1,
+    minWidth: 0,
+    display: 'flex',
+    flexDirection: 'column',
     overflow: 'hidden',
     position: 'relative',
-    background: '#f3f4f6',
+    background: harpColors.canvasWorkspace,
   },
   canvas: {
-    width: '100%',
-    height: '100%',
+    flex: 1,
+    minHeight: 0,
+    position: 'relative',
   },
   inspector: {
-    width: 340,
+    width: 340, // 340px per FigCraft design specification
     flexShrink: 0,
     background: '#ffffff',
-    borderLeft: '1px solid #e5e7eb',
+    borderLeft: `1px solid ${harpColors.borderSubtle}`,
     overflow: 'hidden',
     display: 'flex',
     flexDirection: 'column',

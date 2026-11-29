@@ -2,6 +2,7 @@ import type { Plugin } from 'grapesjs';
 import { primitiveBlocks } from '../blocks/primitive';
 import { layoutBlocks } from '../blocks/layout';
 import { compositionBlocks } from '../blocks/composition';
+import { commerceBlocks } from '../blocks/commerce';
 
 /**
  * Core email builder plugin.
@@ -11,7 +12,12 @@ import { compositionBlocks } from '../blocks/composition';
  */
 export const emailBuilderPlugin: Plugin = (editor) => {
   const blocks = editor.Blocks;
-  const allBlocks = [...primitiveBlocks, ...layoutBlocks, ...compositionBlocks];
+  const allBlocks = [
+    ...primitiveBlocks,
+    ...layoutBlocks,
+    ...commerceBlocks,
+    ...compositionBlocks,
+  ];
 
   allBlocks.forEach((block) => blocks.add(block.id!, block));
 

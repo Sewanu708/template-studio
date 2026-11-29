@@ -1,6 +1,8 @@
 import type { Component } from 'grapesjs';
 
 export const SECTION_COLUMN_GAP_FIELD = '__column-gap';
+const SECTION_COLUMN_GAP_PROPERTY = 'builderColumnGap';
+const COLUMN_BASE_PADDING_PROPERTY = 'builderBasePadding';
 
 interface SpacingSides {
   top: string;
@@ -10,6 +12,9 @@ interface SpacingSides {
 }
 
 export function getSectionColumnGapValue(section: Component): string {
+  const storedGap = section.get(SECTION_COLUMN_GAP_PROPERTY);
+  if (typeof storedGap === 'string' && storedGap) return storedGap;
+
   const columns = getDirectColumns(section);
   if (columns.length < 2) return '0px';
 
@@ -26,22 +31,30 @@ export function applySectionColumnGap(section: Component, nextGap: string): void
 
   const gap = Math.max(0, parsePx(nextGap));
   const halfGap = gap / 2;
+  const formattedGap = `${formatPx(gap)}px`;
+
+  section.set(SECTION_COLUMN_GAP_PROPERTY, formattedGap);
 
   columns.forEach((column, index) => {
-    const currentSides = getColumnPaddingSides(column);
+    const currentSides = getBaseColumnPadding(column);
     const isFirst = index === 0;
     const isLast = index === columns.length - 1;
 
     column.removeAttributes('padding');
     column.addAttributes({
       'padding-top': currentSides.top,
-      'padding-right': isLast ? '0px' : `${formatPx(halfGap)}px`,
+      'padding-right': isLast
+        ? currentSides.right
+        : addPaddingGap(currentSides.right, halfGap),
       'padding-bottom': currentSides.bottom,
-      'padding-left': isFirst ? '0px' : `${formatPx(halfGap)}px`,
+      'padding-left': isFirst
+        ? currentSides.left
+        : addPaddingGap(currentSides.left, halfGap),
     });
   });
 
   section.view?.render();
+  columns.forEach((column) => column.view?.render());
 }
 
 function getDirectColumns(section: Component): Component[] {
@@ -58,6 +71,24 @@ function getColumnPaddingSides(column: Component): SpacingSides {
     bottom: formatSpacingPart(attrs['padding-bottom'] ?? shorthandSides.bottom),
     left: formatSpacingPart(attrs['padding-left'] ?? shorthandSides.left),
   };
+}
+
+function getBaseColumnPadding(column: Component): SpacingSides {
+  const stored = column.get(COLUMN_BASE_PADDING_PROPERTY) as SpacingSides | undefined;
+  if (stored && stored.top && stored.right && stored.bottom && stored.left) return stored;
+
+  const current = getColumnPaddingSides(column);
+  column.set(COLUMN_BASE_PADDING_PROPERTY, current);
+  return current;
+}
+
+function addPaddingGap(value: string, gap: number): string {
+  const parsed = parsePx(value);
+  const normalized = value.trim().toLowerCase();
+  if (normalized.endsWith('px') || normalized === '0') {
+    return `${formatPx(parsed + gap)}px`;
+  }
+  return value;
 }
 
 function parseSpacingSides(value: string): SpacingSides {

@@ -1,8 +1,9 @@
-import { useState } from 'react';
-import type { Editor } from 'grapesjs';
+import { useState, useRef } from 'react';
+import { MagicStar, DocumentDownload, Eye, Edit2 } from 'iconsax-react';
+import { harpColors, harpTypography } from '../theme';
+import harpLogo from '../../assets/harp-logo.svg';
 
 interface TopToolbarProps {
-  editor: Editor | null;
   templateName: string;
   onTemplateNameChange: (name: string) => void;
   saveStatus: 'saved' | 'saving' | 'error' | 'unsaved';
@@ -13,7 +14,6 @@ interface TopToolbarProps {
 }
 
 export function TopToolbar({
-  editor,
   templateName,
   onTemplateNameChange,
   saveStatus,
@@ -23,12 +23,8 @@ export function TopToolbar({
   onOpenAi,
 }: TopToolbarProps) {
   const [exportOpen, setExportOpen] = useState(false);
-  const [device, setDevice] = useState<'Desktop' | 'Mobile'>('Desktop');
-
-  const selectDevice = (nextDevice: 'Desktop' | 'Mobile') => {
-    editor?.setDevice(nextDevice);
-    setDevice(nextDevice);
-  };
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const titleInputRef = useRef<HTMLInputElement>(null);
 
   const runExport = (callback: () => void) => {
     setExportOpen(false);
@@ -36,103 +32,153 @@ export function TopToolbar({
   };
 
   const statusLabel: Record<TopToolbarProps['saveStatus'], string> = {
-    saved: '✓ Saved',
-    saving: '↻ Saving…',
-    error: '✕ Save failed',
-    unsaved: '● Unsaved',
+    saved: 'Saved just now',
+    saving: 'Saving…',
+    error: 'Save failed',
+    unsaved: 'Unsaved changes',
   };
 
-  const statusColor: Record<TopToolbarProps['saveStatus'], string> = {
-    saved: '#22c55e',
-    saving: '#f59e0b',
-    error: '#ef4444',
-    unsaved: '#94a3b8',
+  const statusDotColor: Record<TopToolbarProps['saveStatus'], string> = {
+    saved: harpColors.statusSuccess,
+    saving: harpColors.statusWarning,
+    error: harpColors.statusDanger,
+    unsaved: harpColors.textMuted,
+  };
+
+  const handleStartEdit = () => {
+    setIsEditingTitle(true);
+    setTimeout(() => {
+      titleInputRef.current?.focus();
+      titleInputRef.current?.select();
+    }, 20);
   };
 
   return (
     <header style={styles.toolbar}>
-      {/* Left */}
-      <div style={styles.group}>
-        <button style={styles.iconBtn} title="Back to projects">←</button>
-        <input
-          style={styles.nameInput}
-          value={templateName}
-          onChange={(e) => onTemplateNameChange(e.target.value)}
-          aria-label="Template name"
+      {/* Left: Brand Logo */}
+      <div style={styles.leftGroup}>
+        <img
+          src={harpLogo}
+          alt="Harp Logo"
+          style={styles.logoImage}
         />
-        <span style={{ ...styles.status, color: statusColor[saveStatus] }}>
-          {statusLabel[saveStatus]}
-        </span>
-        <button
-          style={styles.iconBtn}
-          title="Undo"
-          onClick={() => editor?.UndoManager.undo()}
-        >
-          ↩
-        </button>
-        <button
-          style={styles.iconBtn}
-          title="Redo"
-          onClick={() => editor?.UndoManager.redo()}
-        >
-          ↪
-        </button>
       </div>
 
-      {/* Center — viewport switcher */}
-      <div style={styles.group}>
-        <button
-          style={{ ...styles.deviceBtn, ...(device === 'Desktop' ? styles.deviceBtnActive : {}) }}
-          title="Desktop view"
-          aria-pressed={device === 'Desktop'}
-          onClick={() => selectDevice('Desktop')}
+      {/* Center: Document Title & Save Status Badge */}
+      <div style={styles.centerGroup}>
+        <div
+          style={{
+            ...styles.titleContainer,
+            ...(isEditingTitle ? styles.titleContainerActive : {}),
+          }}
+          onClick={handleStartEdit}
+          title="Click to rename email"
         >
-          Desktop
-        </button>
-        <button
-          style={{ ...styles.deviceBtn, ...(device === 'Mobile' ? styles.deviceBtnActive : {}) }}
-          title="Mobile view"
-          aria-pressed={device === 'Mobile'}
-          onClick={() => selectDevice('Mobile')}
-        >
-          Mobile
-        </button>
+          <input
+            ref={titleInputRef}
+            style={{
+              ...styles.nameInput,
+              display: isEditingTitle ? 'block' : 'none',
+            }}
+            value={templateName}
+            onChange={(e) => onTemplateNameChange(e.target.value)}
+            onBlur={() => setIsEditingTitle(false)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'Escape') {
+                setIsEditingTitle(false);
+              }
+            }}
+            aria-label="Email title"
+          />
+
+          {!isEditingTitle && (
+            <div style={styles.titleDisplay}>
+              <span style={styles.titleText}>{templateName || 'Untitled email'}</span>
+              <div style={styles.editIconBadge}>
+                <Edit2 size={13} color="#5C7D78" variant="Linear" />
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div style={styles.statusPill}>
+          <span
+            style={{
+              ...styles.statusDot,
+              backgroundColor: statusDotColor[saveStatus],
+            }}
+          />
+          <span style={styles.statusText}>{statusLabel[saveStatus]}</span>
+        </div>
       </div>
 
-      {/* Right */}
-      <div style={styles.group}>
-        <button style={styles.aiBtn} onClick={onOpenAi} title="Generate with AI">
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
-          </svg>
-          AI
+      {/* Right: Actions (AI, Export, Preview, Done) */}
+      <div style={styles.rightGroup}>
+        {/* AI Generator Button */}
+        <button
+          type="button"
+          style={styles.aiBtn}
+          onClick={onOpenAi}
+          title="Generate with AI"
+        >
+          <MagicStar size={16} color="#00403D" variant="Bold" />
+          <span>AI</span>
         </button>
-        <button style={styles.secondaryBtn} onClick={onPreview}>Preview</button>
+
+        {/* Export Dropdown */}
         <div style={styles.exportMenu}>
           <button
-            style={styles.primaryBtn}
+            type="button"
+            style={styles.outlineBtn}
             aria-haspopup="menu"
             aria-expanded={exportOpen}
             onClick={() => setExportOpen((open) => !open)}
           >
-            Export ▾
+            <DocumentDownload size={15} color="#00403D" variant="Outline" />
+            <span>Export ▾</span>
           </button>
           {exportOpen && (
             <div style={styles.dropdown} role="menu">
-              <button style={styles.dropdownItem} role="menuitem" onClick={() => runExport(onExportMjml)}>Download MJML</button>
-              <button style={styles.dropdownItem} role="menuitem" onClick={() => runExport(onExportHtml)}>Download HTML</button>
+              <button
+                type="button"
+                style={styles.dropdownItem}
+                role="menuitem"
+                onClick={() => runExport(onExportMjml)}
+              >
+                Download MJML
+              </button>
+              <button
+                type="button"
+                style={styles.dropdownItem}
+                role="menuitem"
+                onClick={() => runExport(onExportHtml)}
+              >
+                Download HTML
+              </button>
             </div>
           )}
         </div>
+
+        {/* Preview Button */}
+        <button
+          type="button"
+          style={styles.outlineBtn}
+          onClick={onPreview}
+        >
+          <Eye size={15} color="#00403D" variant="Outline" />
+          <span>Preview</span>
+        </button>
+
+        {/* Done Button (Solid Brand) */}
+        <button
+          type="button"
+          style={styles.doneBtn}
+          onClick={() => {
+            alert('Email sequence saved.');
+          }}
+        >
+          Done
+        </button>
       </div>
     </header>
   );
@@ -143,74 +189,145 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    height: 56,
-    padding: '0 12px',
-    background: '#ffffff',
-    borderBottom: '1px solid #e5e7eb',
+    height: 64,
+    padding: '0 24px',
+    backgroundColor: '#FFFFFF',
+    borderBottom: `1px solid ${harpColors.borderSubtle}`,
     flexShrink: 0,
-    gap: 8,
+    fontFamily: harpTypography.fontFamily,
+    zIndex: 20,
   },
-  group: {
+  leftGroup: {
+    display: 'flex',
+    alignItems: 'center',
+    minWidth: 180,
+  },
+  logoImage: {
+    height: 38,
+    width: 'auto',
+    display: 'block',
+    objectFit: 'contain',
+  },
+  centerGroup: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  titleContainer: {
+    display: 'flex',
+    alignItems: 'center',
+    padding: '4px 8px',
+    borderRadius: 6,
+    cursor: 'pointer',
+    transition: 'all 0.15s ease',
+  },
+  titleContainerActive: {
+    backgroundColor: '#FFFFFF',
+  },
+  titleDisplay: {
     display: 'flex',
     alignItems: 'center',
     gap: 6,
   },
+  titleText: {
+    fontSize: 15,
+    fontWeight: 600,
+    color: '#00403D',
+    letterSpacing: '-0.01em',
+  },
+  editIconBadge: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    opacity: 0.6,
+    transition: 'opacity 0.15s ease',
+  },
   nameInput: {
-    fontSize: 14,
-    fontWeight: 500,
-    color: '#111827',
-    border: '1px solid transparent',
-    borderRadius: 4,
-    padding: '2px 6px',
+    fontSize: 15,
+    fontWeight: 600,
+    color: '#00403D',
+    border: 'none',
     background: 'transparent',
     outline: 'none',
-    minWidth: 140,
+    textAlign: 'center',
+    fontFamily: harpTypography.fontFamily,
+    minWidth: 180,
+    padding: 0,
   },
-  status: {
+  statusPill: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    padding: '4px 10px',
+    borderRadius: 12,
+    backgroundColor: '#F8F9FA',
+  },
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: '50%',
+  },
+  statusText: {
     fontSize: 12,
-    whiteSpace: 'nowrap',
+    fontWeight: 400,
+    color: '#5C7D78',
   },
-  iconBtn: {
-    background: 'none',
-    border: 'none',
-    cursor: 'pointer',
-    padding: '4px 8px',
-    borderRadius: 4,
-    fontSize: 14,
-    color: '#374151',
+  rightGroup: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 10,
+    minWidth: 180,
+    justifyContent: 'flex-end',
   },
-  secondaryBtn: {
-    background: 'none',
-    border: '1px solid #d1d5db',
-    cursor: 'pointer',
-    padding: '5px 12px',
-    borderRadius: 4,
+  aiBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    height: 36,
+    padding: '0 14px',
+    backgroundColor: '#EAF3F2',
+    border: '1px solid #C2DAD7',
+    borderRadius: 6,
+    color: '#00403D',
     fontSize: 13,
-    color: '#374151',
-  },
-  deviceBtn: {
-    background: 'transparent',
-    border: 'none',
-    borderRadius: 999,
-    color: '#6b7280',
-    cursor: 'pointer',
-    fontSize: 12,
-    padding: '6px 12px',
-  },
-  deviceBtnActive: {
-    background: '#ecfdf5',
-    color: '#15803d',
     fontWeight: 600,
-  },
-  primaryBtn: {
-    background: '#22c55e',
-    border: 'none',
     cursor: 'pointer',
-    padding: '5px 14px',
-    borderRadius: 4,
+    fontFamily: harpTypography.fontFamily,
+    transition: 'background-color 0.15s ease',
+  },
+  outlineBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    height: 36,
+    padding: '0 14px',
+    backgroundColor: '#FFFFFF',
+    border: '1px solid #DEE2E6',
+    borderRadius: 6,
+    color: '#00403D',
     fontSize: 13,
-    color: '#ffffff',
+    fontWeight: 500,
+    cursor: 'pointer',
+    fontFamily: harpTypography.fontFamily,
+    transition: 'border-color 0.15s ease',
+  },
+  doneBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 36,
+    padding: '0 18px',
+    backgroundColor: '#00403D',
+    border: 'none',
+    borderRadius: 6,
+    color: '#FFFFFF',
+    fontSize: 13,
     fontWeight: 600,
+    cursor: 'pointer',
+    fontFamily: harpTypography.fontFamily,
+    transition: 'opacity 0.15s ease',
   },
   exportMenu: {
     position: 'relative',
@@ -219,38 +336,25 @@ const styles: Record<string, React.CSSProperties> = {
   dropdown: {
     position: 'absolute',
     right: 0,
-    top: '100%',
+    top: 'calc(100% + 4px)',
     background: '#ffffff',
-    border: '1px solid #e5e7eb',
-    borderRadius: 6,
-    boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+    border: `1px solid ${harpColors.borderSubtle}`,
+    borderRadius: 8,
+    boxShadow: '0 4px 16px rgba(0, 64, 61, 0.1)',
     zIndex: 100,
     minWidth: 160,
+    overflow: 'hidden',
   },
   dropdownItem: {
     display: 'block',
     width: '100%',
-    padding: '8px 14px',
+    padding: '9px 14px',
     background: 'none',
     border: 'none',
     cursor: 'pointer',
     fontSize: 13,
-    color: '#374151',
+    color: '#00403D',
     textAlign: 'left',
-  },
-  aiBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 6,
-    background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
-    border: 'none',
-    cursor: 'pointer',
-    padding: '6px 12px',
-    borderRadius: 6,
-    fontSize: 13,
-    color: '#ffffff',
-    fontWeight: 600,
-    boxShadow: '0 1px 2px rgba(99, 102, 241, 0.2)',
-    transition: 'transform 0.1s ease, box-shadow 0.1s ease',
+    fontFamily: harpTypography.fontFamily,
   },
 };

@@ -8,10 +8,7 @@ type Direction = 'above' | 'below';
 type Action = 'add' | 'duplicate';
 
 function getBodyComponent(editor: Editor): Component | null {
-  const wrapper = editor.getWrapper();
-  if (!wrapper) return null;
-  const body = wrapper.find('mj-body')[0] ?? wrapper;
-  return body as Component;
+  return editor.getWrapper()?.findType('mj-body')[0] ?? null;
 }
 
 function appendSection(editor: Editor, section: Component | null, direction: Direction, action: Action) {
@@ -33,6 +30,7 @@ function appendSection(editor: Editor, section: Component | null, direction: Dir
 export const sectionControlsPlugin: Plugin = (editor) => {
   let activeSection: Component | null = null;
   let controls: HTMLElement[] = [];
+  let frame = 0;
 
   const removeControls = () => {
     controls.forEach((control) => control.remove());
@@ -94,11 +92,10 @@ export const sectionControlsPlugin: Plugin = (editor) => {
   };
 
   const renderSectionControls = () => {
+    const element = activeSection?.getEl();
+    if (!activeSection || !element) return;
+    if (controls.every((control) => control.parentElement === element) && controls.length) return;
     removeControls();
-    if (!activeSection) return;
-
-    const element = activeSection.getEl();
-    if (!element) return;
 
     element.classList.add('builder-section-active');
     const topControl = makeControl(activeSection, 'above');
@@ -114,12 +111,17 @@ export const sectionControlsPlugin: Plugin = (editor) => {
     const element = body.getEl();
     if (!element) return;
 
-    const existing = element.querySelector('.builder-body-add-section');
+    element.toggleAttribute('data-builder-empty', body.components().length === 0);
+    const existing = element.querySelector(':scope > .builder-body-add-section');
     if (existing) return;
 
     const doc = element.ownerDocument;
     const wrap = doc.createElement('div');
     wrap.className = 'builder-body-add-section';
+
+    const prompt = doc.createElement('p');
+    prompt.className = 'builder-empty-prompt';
+    prompt.textContent = 'Drag a block here to start building your email';
 
     const button = doc.createElement('button');
     button.type = 'button';
@@ -138,7 +140,7 @@ export const sectionControlsPlugin: Plugin = (editor) => {
       appendSection(editor, null, 'below', 'add');
     });
 
-    wrap.appendChild(button);
+    wrap.append(prompt, button);
     element.appendChild(wrap);
   };
 
@@ -154,12 +156,19 @@ export const sectionControlsPlugin: Plugin = (editor) => {
     renderSectionControls();
   };
 
-  editor.on('component:selected component:deselected', syncSelection);
-  editor.on('component:update component:add component:remove canvas:refresh', () => {
-    renderSectionControls();
-    renderBodyAddButton();
-  });
-  editor.on('load', () => {
-    renderBodyAddButton();
+  const scheduleControls = () => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      syncSelection();
+      renderBodyAddButton();
+    });
+  };
+
+  editor.onReady(scheduleControls);
+  editor.on('component:selected component:deselected component:update component:add component:remove canvas:refresh canvas:frame:load:body', scheduleControls);
+  editor.on('destroy', () => {
+    cancelAnimationFrame(frame);
+    removeControls();
   });
 };

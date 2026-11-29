@@ -9,6 +9,10 @@ import {
 import { ContentField } from './controls/content-field';
 import { FieldRenderer } from './controls/field-renderer';
 import { ImageSettingsPanel } from './panels/image-settings-panel';
+import { isVideoThumbnailAttrs } from '../../services/assets/video-thumbnail';
+import { harpColors, harpTypography } from '../theme';
+
+type InspectorTab = 'design' | 'content' | 'advanced';
 
 const BOX_BORDER_ATTRS = [
   'border',
@@ -30,22 +34,40 @@ interface RightInspectorProps {
 
 export function RightInspector({ editor }: RightInspectorProps) {
   const [selected, setSelected] = useState<Component | null>(null);
+  const [activeTab, setActiveTab] = useState<InspectorTab>('design');
   const [, setRevision] = useState(0);
 
   useEffect(() => {
     if (!editor) return;
 
+    let isDragging = false;
+
+    const handleDragStart = () => {
+      isDragging = true;
+    };
+
+    const handleDragEnd = () => {
+      isDragging = false;
+      setSelected(editor.getSelected() ?? null);
+    };
+
     const syncSelection = () => {
+      // During active drag across the canvas, prevent clearing the current inspector
+      if (isDragging) return;
       setSelected(editor.getSelected() ?? null);
     };
 
     const refresh = () => setRevision((rev) => rev + 1);
 
+    editor.on('block:drag:start component:drag:start', handleDragStart);
+    editor.on('block:drag:stop component:drag:end canvas:dragend canvas:drop', handleDragEnd);
     editor.on('component:selected component:deselected', syncSelection);
     editor.on('component:update component:style:update', refresh);
     syncSelection();
 
     return () => {
+      editor.off('block:drag:start component:drag:start', handleDragStart);
+      editor.off('block:drag:stop component:drag:end canvas:dragend canvas:drop', handleDragEnd);
       editor.off('component:selected component:deselected', syncSelection);
       editor.off('component:update component:style:update', refresh);
     };
@@ -71,8 +93,9 @@ export function RightInspector({ editor }: RightInspectorProps) {
   const tagName = String(inspectable.get('tagName') ?? '');
   const type = rawType === 'wrapper' ? 'mj-body' : (rawType || tagName);
   const schema = getComponentSchema(type);
-  const displayName = inspectable.get('custom-name') || schema?.label || type || 'Component';
   const attrs = inspectable.getAttributes() as Record<string, string>;
+  const isVideo = type === 'mj-image' && isVideoThumbnailAttrs(attrs);
+  const displayName = inspectable.get('custom-name') || (isVideo ? 'Video Thumbnail' : schema?.label) || type || 'Component';
   const stylesObj = (inspectable.getStyle() ?? {}) as Record<string, string>;
 
   const handleAttrChange = (attrName: string, nextValue: string) => {
@@ -139,73 +162,150 @@ export function RightInspector({ editor }: RightInspectorProps) {
 
   return (
     <div style={styles.panel}>
+      {/* Header matching FigCraft properties panel */}
       <div style={styles.header}>
         <div style={styles.headerTitleRow}>
-          <span style={styles.componentBadge}>{type}</span>
+          <span style={styles.componentBadge}>{isVideo ? 'VIDEO' : type.replace(/^mj-/, '').toUpperCase()}</span>
           <span style={styles.componentType}>{displayName}</span>
         </div>
+
+        {/* FigCraft Design / Content / Advanced Tabs */}
+        <nav style={styles.tabs} role="tablist">
+          {(['design', 'content', 'advanced'] as InspectorTab[]).map((tab) => (
+            <button
+              key={tab}
+              role="tab"
+              aria-selected={activeTab === tab}
+              style={{
+                ...styles.tab,
+                ...(activeTab === tab ? styles.tabActive : {}),
+              }}
+              onClick={() => setActiveTab(tab)}
+            >
+              {tab.charAt(0).toUpperCase() + tab.slice(1)}
+            </button>
+          ))}
+        </nav>
       </div>
 
       <div style={styles.scrollArea}>
-        {/* Quick Text Content Editor */}
-        {hasTextContent && (
-          <section style={styles.group}>
-            <div style={styles.groupLabel}>Content</div>
-            <div style={styles.fields}>
-              <ContentField
-                label={type === 'mj-button' ? 'Button Label' : 'Text Content'}
-                value={currentContent}
-                onChange={handleContentChange}
-                rows={type === 'mj-button' ? 2 : 5}
-                placeholder={type === 'mj-button' ? 'Enter button label...' : 'Enter text...'}
+        {/* Content Tab */}
+        {activeTab === 'content' && (
+          <div>
+            {hasTextContent && (
+              <section style={styles.group}>
+                <div style={styles.groupLabel}>What do you want to say?</div>
+                <div style={styles.fields}>
+                  <ContentField
+                    label={type === 'mj-button' ? 'Button text' : 'Content'}
+                    value={currentContent}
+                    onChange={handleContentChange}
+                    rows={type === 'mj-button' ? 2 : 5}
+                    placeholder={type === 'mj-button' ? 'Get started...' : 'Start typing...'}
+                  />
+                </div>
+              </section>
+            )}
+
+            {isImage && editor && (
+              <ImageSettingsPanel
+                component={inspectable}
+                editor={editor}
+                attrs={attrs}
+                onChange={handleAttrChange}
+                onAttrsChange={handleAttrsChange}
+                onRefresh={() => setRevision((rev) => rev + 1)}
               />
-            </div>
-          </section>
+            )}
+
+            {!hasTextContent && !isImage && (
+              <div style={styles.unsupportedNotice}>
+                <p>No direct content options for <code>{type}</code>.</p>
+              </div>
+            )}
+          </div>
         )}
 
-        {isImage && editor && (
-          <ImageSettingsPanel
-            component={inspectable}
-            editor={editor}
-            attrs={attrs}
-            onChange={handleAttrChange}
-            onAttrsChange={handleAttrsChange}
-            onRefresh={() => setRevision((rev) => rev + 1)}
-          />
+        {/* Design Tab */}
+        {activeTab === 'design' && (
+          <div>
+            {schema ? (
+              schema.groups
+                .filter((g) => g.id !== 'advanced' && (!isImage || g.id !== 'image'))
+                .map((group) => (
+                  <section key={group.id} style={styles.group}>
+                    <div style={styles.groupLabel}>{group.label}</div>
+                    <div style={styles.fields}>
+                      {group.fields.map((field) => {
+                        const currentValue = (
+                          type === 'mj-section' && field.name === SECTION_COLUMN_GAP_FIELD
+                            ? getSectionColumnGapValue(inspectable)
+                            : attrs[field.name] ?? stylesObj[field.name]
+                        );
+                        return (
+                          <FieldRenderer
+                            key={field.name}
+                            field={field}
+                            value={currentValue}
+                            onChange={(nextVal) => handleAttrChange(field.name, nextVal)}
+                            editor={editor}
+                            attrs={attrs}
+                            onAttrsChange={handleAttrsChange}
+                          />
+                        );
+                      })}
+                    </div>
+                  </section>
+                ))
+            ) : (
+              <div style={styles.unsupportedNotice}>
+                <p>No styling schema for <code>{type}</code>.</p>
+              </div>
+            )}
+          </div>
         )}
 
-        {/* Schema Groups */}
-        {schema ? (
-          schema.groups.filter(() => (
-            !isImage
-          )).map((group) => (
-            <section key={group.id} style={styles.group}>
-              <div style={styles.groupLabel}>{group.label}</div>
-              <div style={styles.fields}>
-                {group.fields.map((field) => {
-                  const currentValue = (
-                    type === 'mj-section' && field.name === SECTION_COLUMN_GAP_FIELD
-                      ? getSectionColumnGapValue(inspectable)
-                      : attrs[field.name] ?? stylesObj[field.name]
-                  );
-                  return (
+        {/* Advanced Tab */}
+        {activeTab === 'advanced' && (
+          <div>
+            {schema?.groups.filter((g) => g.id === 'advanced').map((group) => (
+              <section key={group.id} style={styles.group}>
+                <div style={styles.groupLabel}>Advanced Properties</div>
+                <div style={styles.fields}>
+                  {group.fields.map((field) => (
                     <FieldRenderer
                       key={field.name}
                       field={field}
-                      value={currentValue}
+                      value={attrs[field.name] ?? stylesObj[field.name]}
                       onChange={(nextVal) => handleAttrChange(field.name, nextVal)}
                       editor={editor}
                       attrs={attrs}
                       onAttrsChange={handleAttrsChange}
                     />
-                  );
-                })}
+                  ))}
+                </div>
+              </section>
+            ))}
+
+            <section style={styles.group}>
+              <div style={styles.groupLabel}>IDs & Classes</div>
+              <div style={styles.fields}>
+                <label style={styles.fieldLabel}>Element ID</label>
+                <input
+                  style={styles.fieldInput}
+                  placeholder="Optional unique identifier"
+                  value={attrs['id'] ?? ''}
+                  onChange={(e) => handleAttrChange('id', e.target.value)}
+                />
+                <label style={styles.fieldLabel}>CSS Class</label>
+                <input
+                  style={styles.fieldInput}
+                  placeholder="e.g. hide-on-mobile"
+                  value={attrs['css-class'] ?? ''}
+                  onChange={(e) => handleAttrChange('css-class', e.target.value)}
+                />
               </div>
             </section>
-          ))
-        ) : (
-          <div style={styles.unsupportedNotice}>
-            <p>No predefined styling schema for <code>{type}</code>.</p>
           </div>
         )}
       </div>
@@ -285,11 +385,11 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     flexDirection: 'column',
     background: '#ffffff',
-    fontFamily: 'Inter, system-ui, sans-serif',
+    fontFamily: harpTypography.fontFamily,
   },
   header: {
-    padding: '12px 16px',
-    borderBottom: '1px solid #e5e7eb',
+    padding: '16px 18px 0',
+    borderBottom: `1px solid ${harpColors.borderSubtle}`,
     background: '#ffffff',
     flexShrink: 0,
   },
@@ -297,44 +397,80 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     gap: 8,
+    marginBottom: 12,
   },
   componentBadge: {
     fontSize: 10,
     fontWeight: 700,
-    fontFamily: 'monospace',
-    textTransform: 'uppercase',
+    fontFamily: harpTypography.fontMono,
     letterSpacing: '0.04em',
-    color: '#16a34a',
-    backgroundColor: '#f0fdf4',
-    border: '1px solid #bbf7d0',
+    color: harpColors.brandPrimary,
+    backgroundColor: harpColors.brandLight,
     padding: '2px 6px',
     borderRadius: 4,
   },
   componentType: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: 600,
-    color: '#111827',
+    color: harpColors.textPrimary,
+  },
+  tabs: {
+    display: 'flex',
+    gap: 16,
+  },
+  tab: {
+    padding: '8px 2px',
+    background: 'none',
+    border: 'none',
+    cursor: 'pointer',
+    fontSize: 12,
+    fontWeight: 500,
+    color: harpColors.textMuted,
+    borderBottom: '2px solid transparent',
+    fontFamily: harpTypography.fontFamily,
+    transition: 'all 0.15s ease',
+  },
+  tabActive: {
+    color: harpColors.brandPrimary,
+    borderBottom: `2px solid ${harpColors.brandPrimary}`,
+    fontWeight: 600,
   },
   scrollArea: {
     flex: 1,
     overflowY: 'auto',
   },
   group: {
-    borderBottom: '1px solid #f3f4f6',
+    borderBottom: `1px solid ${harpColors.borderSubtle}`,
+    paddingBottom: 4,
   },
   groupLabel: {
-    padding: '10px 16px',
-    fontSize: 11,
-    fontWeight: 700,
-    textTransform: 'uppercase',
+    padding: '12px 18px 6px',
+    fontFamily: harpTypography.fontMono,
+    fontSize: 10,
+    fontWeight: 600,
     letterSpacing: '0.06em',
-    color: '#6b7280',
+    color: harpColors.textMuted,
   },
   fields: {
-    padding: '4px 16px 14px',
+    padding: '4px 18px 14px',
     display: 'flex',
     flexDirection: 'column',
     gap: 10,
+  },
+  fieldLabel: {
+    fontSize: 12,
+    fontWeight: 500,
+    color: harpColors.textSecondary,
+    marginBottom: 2,
+  },
+  fieldInput: {
+    padding: '7px 10px',
+    fontSize: 13,
+    border: `1px solid ${harpColors.borderDefault}`,
+    borderRadius: 6,
+    outline: 'none',
+    fontFamily: harpTypography.fontFamily,
+    color: harpColors.textPrimary,
   },
   empty: {
     display: 'flex',
@@ -347,24 +483,24 @@ const styles: Record<string, React.CSSProperties> = {
   },
   emptyIcon: {
     fontSize: 28,
-    color: '#9ca3af',
+    color: harpColors.brandBorder,
     marginBottom: 8,
   },
   emptyTitle: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: 600,
-    color: '#374151',
+    color: harpColors.textPrimary,
     margin: '0 0 4px',
   },
   emptyDesc: {
     fontSize: 12,
-    color: '#9ca3af',
+    color: harpColors.textMuted,
     margin: 0,
     lineHeight: 1.4,
   },
   unsupportedNotice: {
-    padding: 20,
-    color: '#9ca3af',
+    padding: 24,
+    color: harpColors.textMuted,
     fontSize: 12,
     textAlign: 'center',
   },

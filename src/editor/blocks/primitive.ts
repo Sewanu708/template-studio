@@ -10,7 +10,7 @@ export const headingBlock: BlockProperties = {
   label: 'Heading',
   category: 'Content',
   media: `<span style="font-family:'DM Sans',sans-serif;font-weight:700;font-size:14px;color:#121416">Tt</span>`,
-  content: `<mj-text font-family="'DM Sans', -apple-system, sans-serif" font-size="24px" font-weight="700" color="#121416" line-height="1.3" padding-top="10px" padding-right="0px" padding-bottom="4px" padding-left="20px">Welcome series · Email 01</mj-text>`,
+  content: `<mj-text font-family="'DM Sans', -apple-system, sans-serif" font-size="24px" color="#121416" line-height="1.3" padding-top="10px" padding-right="0px" padding-bottom="4px" padding-left="20px"><b>Welcome series</b> · Email 01</mj-text>`,
 };
 
 export const textBlock: BlockProperties = {

@@ -265,7 +265,7 @@ const styles: Record<string, React.CSSProperties> = {
     position: 'relative',
   },
   inspector: {
-    width: 340, // 340px per FigCraft design specification
+    width: 500,
     flexShrink: 0,
     background: '#ffffff',
     borderLeft: `1px solid ${harpColors.borderSubtle}`,

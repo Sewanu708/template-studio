@@ -1,6 +1,7 @@
 import type { FieldOption } from '../schemas/component-schema';
 
 export const EMAIL_SAFE_FONTS: FieldOption[] = [
+  { label: 'DM Sans', value: "'DM Sans', Arial, sans-serif" },
   { label: 'System Sans-Serif', value: 'Arial, Helvetica, sans-serif' },
   { label: 'Helvetica / Arial', value: 'Helvetica, Arial, sans-serif' },
   { label: 'Trebuchet MS', value: "'Trebuchet MS', 'Lucida Grande', Tahoma, sans-serif" },
